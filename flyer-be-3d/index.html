@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="es" data-resolution="portrait">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <script src="assets/three.bundle.js"></script>
+    <script src="assets/capas.js"></script>
+    <script src="assets/audio-data.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+      #root { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+      #gl { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+      /* Las piezas de texto del flyer tienen fondo negro: "screen" lo vuelve transparente */
+      #textos { mix-blend-mode: screen; }
+      .pieza { position: absolute; opacity: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="21" data-width="1080" data-height="1920">
+      <audio id="musica" src="assets/audio.wav" data-start="0" data-duration="21" data-track-index="2"></audio>
+      <canvas id="gl" class="clip" width="1080" height="1920" data-start="0" data-duration="21" data-track-index="0" data-layout-ignore></canvas>
+      <div id="textos" class="clip" data-start="0" data-duration="21" data-track-index="1"></div>
+    </div>
+
+    <script>
+      /*
+        Flyer "The Bé Experience": la mano como calcomanía 3D gruesa que llega girando,
+        flota con un brillo que la cruza en los golpes del audio, y se acomoda en su lugar
+        exacto del flyer; después aparecen logo, fecha, línea y teléfono.
+        Todo es función del tiempo t (determinista).
+      */
+      const W = 1080, H = 1920, DUR = 21;
+      const tl = gsap.timeline({ paused: true });
+      const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+      const prog = (t, a, d) => clamp((t - a) / d);
+      const eOut = (x) => 1 - Math.pow(1 - x, 3);
+      const eInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+      const eBack = (x) => { const c = 1.4; return x <= 0 ? 0 : 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+      const lerp = (a, b, k) => a + (b - a) * k;
+
+      /* ---------- audio ---------- */
+      const ON = AUDIO.onsets;
+      function hit(t) {
+        let s = 0;
+        for (const [ti, st] of ON) { const d = t - ti; if (d < 0) break; if (d < 0.5) s += st * Math.exp(-d / 0.12); }
+        return clamp(s);
+      }
+      const vol = (t) => clamp((AUDIO.env[clamp(Math.floor((t - AUDIO.start) / AUDIO.hop), 0, AUDIO.env.length - 1)] + 42) / 38);
+      // Golpes fuertes: cada uno lanza un brillo que cruza la mano
+      const sweeps = [];
+      ON.forEach(([ti, st]) => { if (st > 0.5 && (!sweeps.length || ti - sweeps[sweeps.length - 1] > 0.9)) sweeps.push(ti); });
+      [4.25, 7.95, 15.35, 19.7].forEach((s) => sweeps.push(s)); // también en cada silencio
+      sweeps.sort((a, b) => a - b);
+
+      /* ---------- escena 3D ---------- */
+      const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById("gl"), antialias: true, preserveDrawingBuffer: true });
+      renderer.setPixelRatio(1);
+      renderer.setSize(W, H, false);
+      renderer.setClearColor("#000000");
+      const scene = new THREE.Scene();
+      // 1 unidad = 100 px en el plano z = 0, así la posición final coincide con el flyer
+      const FOV = 30, DIST = (H / 200) / Math.tan((FOV / 2) * Math.PI / 180);
+      const camera = new THREE.PerspectiveCamera(FOV, W / H, 0.1, 200);
+      camera.position.set(0, 0, DIST);
+
+      const M = CAPAS.mano;
+      const HW = M.w / 100, HH = M.h / 100;
+      const HX = (M.x + M.w / 2 - W / 2) / 100, HY = (H / 2 - (M.y + M.h / 2)) / 100;
+
+      const hand = new THREE.Group();
+      scene.add(hand);
+      const frontU = { map: { value: null }, sweep: { value: -2 }, glow: { value: 0 } };
+      const front = new THREE.ShaderMaterial({
+        uniforms: frontU, transparent: true, side: THREE.DoubleSide,
+        vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
+        fragmentShader: `
+          uniform sampler2D map; uniform float sweep; uniform float glow; varying vec2 vUv;
+          void main(){
+            vec3 c = texture2D(map, vUv).rgb;
+            float a = max(c.r, max(c.g, c.b));
+            if (a < 0.06) discard;
+            float d = (vUv.x * 0.8 + (1.0 - vUv.y)) - sweep;          // banda diagonal
+            float band = exp(-d * d / 0.004);
+            vec3 holo = 0.5 + 0.5 * cos(6.2831 * (d * 3.0 + vec3(0.0, 0.33, 0.67)));
+            vec3 col = c * (1.0 + glow * 0.2) + band * a * mix(vec3(1.0), holo, 0.35) * 0.9;
+            gl_FragColor = vec4(col, a);
+          }`,
+      });
+      const back = new THREE.ShaderMaterial({
+        uniforms: { map: frontU.map, shade: { value: 0.3 } }, transparent: false, side: THREE.DoubleSide,
+        vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
+        fragmentShader: "uniform sampler2D map; uniform float shade; varying vec2 vUv; void main(){ vec3 c = texture2D(map, vUv).rgb; float a = max(c.r, max(c.g, c.b)); if (a < 0.35) discard; gl_FragColor = vec4(vec3(shade), 1.0); }",
+      });
+      const geo = new THREE.PlaneGeometry(HW, HH);
+      // Grosor de "calcomanía": capas apiladas detrás de la cara frontal
+      const DEPTH = 14;
+      for (let i = DEPTH; i >= 1; i--) {
+        const m = back.clone();
+        m.uniforms = { map: frontU.map, shade: { value: 0.08 + 0.22 * (1 - i / DEPTH) } };
+        const p = new THREE.Mesh(geo, m);
+        p.position.z = -i * 0.012;
+        hand.add(p);
+      }
+      const face = new THREE.Mesh(geo, front);
+      face.position.z = 0.001;
+      hand.add(face);
+
+      // Halo de luz detrás de la mano
+      const haloTex = (() => {
+        const c = document.createElement("canvas"); c.width = c.height = 256;
+        const g = c.getContext("2d"); const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+        gr.addColorStop(0, "rgba(255,255,255,0.55)"); gr.addColorStop(0.4, "rgba(255,255,255,0.12)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+        g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+        return new THREE.CanvasTexture(c);
+      })();
+      const halo = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+      halo.position.set(HX, HY, -2.5);
+      scene.add(halo);
+
+      // Polvo flotando (determinista)
+      let seed = 7;
+      const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+      const dust = [];
+      for (let i = 0; i < 160; i++) dust.push([(rnd() - 0.5) * 14, (rnd() - 0.5) * 22, -2 - rnd() * 10, 0.2 + rnd() * 0.8]);
+      const dustGeo = new THREE.BufferGeometry();
+      dustGeo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(dust.length * 3), 3));
+      const dustPts = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: "#ffffff", size: 0.05, transparent: true, opacity: 0.5, depthWrite: false }));
+      scene.add(dustPts);
+
+      /* ---------- movimiento de la mano ---------- */
+      const T_ARRIVE = 4.2;  // llega girando hasta el primer silencio
+      const T_SETTLE = 7.9;  // se acomoda en su lugar del flyer en el segundo silencio
+      function handPose(t) {
+        const h = hit(t), v = vol(t);
+        let x, y, z, rx, ry, rz, s;
+        if (t < T_ARRIVE) {
+          // entra desde el fondo girando dos vueltas y frenando
+          const k = eOut(prog(t, 0, T_ARRIVE));
+          x = lerp(0, 0, k); y = lerp(-1.5, 0.6, k); z = lerp(-60, 2.0, k);
+          ry = lerp(Math.PI * 4, 0, k); rx = lerp(0.6, 0.15, k); rz = lerp(-0.4, 0, k); s = 1;
+        } else if (t < T_SETTLE) {
+          // flota en 3D, balanceándose con la música
+          const u = t - T_ARRIVE;
+          x = Math.sin(u * 0.9) * 0.35; y = 0.6 + Math.sin(u * 1.3) * 0.18; z = 2.0 + h * 0.6;
+          ry = Math.sin(u * 1.1) * 0.55; rx = 0.15 + Math.sin(u * 0.8) * 0.18; rz = Math.sin(u * 0.6) * 0.08; s = 1;
+        } else {
+          // se acomoda en su sitio exacto y queda con una inclinación suave
+          const k = eInOut(prog(t, T_SETTLE, 0.45));
+          const u = T_SETTLE - T_ARRIVE;
+          const fx = Math.sin(u * 0.9) * 0.35, fy = 0.6 + Math.sin(u * 1.3) * 0.18, fry = Math.sin(u * 1.1) * 0.55, frx = 0.15 + Math.sin(u * 0.8) * 0.18;
+          const calm = 1 - prog(t, 19.0, 0.8); // al final queda totalmente plano
+          const w = (t - T_SETTLE);
+          x = lerp(fx, HX, k); y = lerp(fy, HY, k); z = lerp(2.0, 0, k) + h * 0.25 * calm;
+          ry = lerp(fry, Math.sin(w * 0.7) * 0.16 * calm, k); rx = lerp(frx, Math.sin(w * 0.5) * 0.07 * calm, k); rz = 0; s = 1;
+        }
+        return { x, y, z, rx, ry, rz, s, h, v };
+      }
+
+      function sweepAt(t) { // posición de la banda de brillo (o fuera de la mano)
+        for (let i = sweeps.length - 1; i >= 0; i--) {
+          const d = t - sweeps[i];
+          if (d >= 0 && d < 0.7) return lerp(-0.4, 2.2, eInOut(d / 0.7));
+        }
+        return -3;
+      }
+
+      function draw(t) {
+        const p = handPose(t);
+        hand.position.set(p.x, p.y, p.z);
+        hand.rotation.set(p.rx, p.ry, p.rz);
+        frontU.sweep.value = sweepAt(t);
+        frontU.glow.value = p.h;
+        halo.material.opacity = clamp(0.25 + p.h * 0.6) * prog(t, 0.5, 2.5);
+        halo.position.set(p.x, p.y, -2.5);
+        halo.scale.setScalar(1 + p.h * 0.15);
+        const arr = dustGeo.attributes.position.array;
+        dust.forEach(([x, y, z, sp], i) => {
+          arr[i * 3] = x + Math.sin(t * 0.3 * sp + i) * 0.3;
+          arr[i * 3 + 1] = ((y + t * 0.35 * sp + 11) % 22) - 11;
+          arr[i * 3 + 2] = z;
+        });
+        dustGeo.attributes.position.needsUpdate = true;
+        camera.position.x = Math.sin(t * 0.25) * 0.25 * (1 - prog(t, 19, 0.8));
+        camera.lookAt(0, 0, 0);
+        renderer.render(scene, camera);
+      }
+
+      /* ---------- textos del flyer (capa HTML) ---------- */
+      const textos = document.getElementById("textos");
+      ["logo", "fecha", "linea", "rsv"].forEach((n) => {
+        const c = CAPAS[n], im = document.createElement("img");
+        im.src = `assets/${n}.png`; im.className = "pieza"; im.id = "p-" + n;
+        Object.assign(im.style, { left: c.x + "px", top: c.y + "px", width: c.w + "px", height: c.h + "px" });
+        textos.appendChild(im);
+      });
+      // Logo en el primer silencio, fecha al acomodarse la mano, línea después, teléfono en el tercer silencio
+      tl.fromTo("#p-logo", { opacity: 0, y: -24, filter: "blur(14px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.7, ease: "power3.out" }, 4.25);
+      tl.fromTo("#p-fecha", { opacity: 0, clipPath: "inset(0 100% 0 0)", filter: "blur(8px)" }, { opacity: 1, clipPath: "inset(0 0% 0 0)", filter: "blur(0px)", duration: 0.9, ease: "power2.out" }, 8.35);
+      tl.fromTo("#p-linea", { opacity: 0, scaleX: 0 }, { opacity: 1, scaleX: 1, duration: 0.6, ease: "power2.out" }, 11.2);
+      tl.fromTo("#p-rsv", { opacity: 0, y: 24, filter: "blur(10px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.8, ease: "power3.out" }, 15.4);
+      // pulso leve de los textos con los golpes fuertes
+      sweeps.filter((s) => s > 8.4 && s < 19.5).forEach((s) => tl.fromTo("#textos", { scale: 1.012 }, { scale: 1, duration: 0.35, ease: "power2.out", immediateRender: false }, s));
+
+      const clock = { t: 0 };
+      tl.to(clock, { t: DUR, duration: DUR, ease: "none", onUpdate: () => draw(clock.t) }, 0);
+
+      window.__hf = window.__hf || {};
+      window.__hf.buildReady = window.__hf.buildReady || {};
+      window.__hf.buildReady["mano3d"] = new THREE.TextureLoader().loadAsync("assets/mano.png").then(async (tex) => {
+        // sin conversión de color: el shader escribe los valores tal cual, igual que el flyer
+        tex.anisotropy = 8;
+        frontU.map.value = tex;
+        draw(clock.t);
+        await renderer.compileAsync(scene, camera);
+        draw(clock.t);
+      });
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
