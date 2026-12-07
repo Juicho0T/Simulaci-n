@@ -1,0 +1,48 @@
+{
+  "titulo": "¿Por qué te rascas la cabeza al pensar?",
+  "voz": "nPczCjzI2devNBz1zQrb",
+  "notas": "Cada segmento: texto narrado, palabra clave a resaltar, escena 3D y etiqueta de dato opcional. 'voz_texto' si la pronunciación debe ser distinta del subtítulo.",
+  "segmentos": [
+    {
+      "escena": "silueta",
+      "texto": "¿Por qué siempre quieres rascarte la cabeza o tocarte el pelo cuando estás confundido o pensando algo difícil? Seguro te ha pasado... te hacen una pregunta complicada y, casi sin darte cuenta, tu mano sube directo a tu cabeza.",
+      "clave": "rascarte la cabeza",
+      "color": "#3ee6ff"
+    },
+    {
+      "escena": "cerebro",
+      "texto": "Tranquilo, tiene explicación... y no es porque te pique la piel, es un botón de reinicio para tu cerebro.",
+      "clave": "reinicio",
+      "color": "#ff8a1f"
+    },
+    {
+      "escena": "prefrontal",
+      "texto": "Imagina que estás intentando resolver un problema complejo o recordar un dato urgente. Tu corteza prefrontal empieza a trabajar al máximo y entra en estrés cognitivo. En ese instante, tu cuerpo activa algo llamado gesto de auto-apaciguamiento.",
+      "voz_texto": "Imagina que estás intentando resolver un problema complejo o recordar un dato urgente. Tu corteza prefrontal empieza a trabajar al máximo y entra en estrés cognitivo. En ese instante, tu cuerpo activa algo llamado gesto de autoapaciguamiento.",
+      "clave": "estrés cognitivo",
+      "color": "#ff8a1f",
+      "etiqueta": "GESTOS DE AUTO-APACIGUAMIENTO"
+    },
+    {
+      "escena": "piel",
+      "texto": "Tu cuero cabelludo, tu cuello y tu rostro están llenos de terminaciones nerviosas súper sensibles. Al tocarlos o frotarlos suavemente, envías una señal táctil directa al cerebro que libera oxitocina y baja ligeramente tu ritmo cardíaco, como si te dieras un mini abrazo para concentrarte mejor.",
+      "clave": "oxitocina",
+      "color": "#3ee6ff",
+      "etiqueta": "OXITOCINA / CALMA NEURONAL"
+    },
+    {
+      "escena": "equilibrio",
+      "texto": "De hecho, estudios en psicología del comportamiento muestran que estos gestos aumentan automáticamente cuando sube la carga mental, ayudándote a regular la frustración sin que tengas que pensarlo. Así que la próxima vez que te rasques la cabeza... tu cuerpo solo te está ayudando a pensar.",
+      "clave": "carga mental",
+      "color": "#3ee6ff",
+      "etiqueta": "REGULACIÓN / CARGA COGNITIVA"
+    },
+    {
+      "escena": "cierre",
+      "texto": "¿Qué otra cosa cotidiana te explico? Déjalo en los comentarios.",
+      "clave": "comentarios",
+      "color": "#3ee6ff",
+      "tarjeta": ["¿Qué te explico después?", "Déjalo en los comentarios"]
+    }
+  ]
+}
