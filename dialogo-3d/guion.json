@@ -1,0 +1,59 @@
+{
+  "titulo": "La renuncia",
+  "notas": "Formato: diálogo cómico entre una persona y su asistente de IA. Un plano por frase. Planos: amplio, persona, persona_cerca, ia, ia_cerca, inserto:<id>. 'pausa' = silencio antes de la frase (segundos).",
+  "personajes": {
+    "persona": {
+      "nombre": "Leo",
+      "voz": "TX3LPaxmHKxFdv7VOQHJ",
+      "colores": { "piel": "#c98a5e", "gorro": "#e0a21f", "sudadera": "#5b3fa0", "pantalon": "#22233a", "tenis": "#f2f2f2" }
+    },
+    "ia": {
+      "nombre": "Byte",
+      "voz": "SAz9YHcvj6GT2YYXdXww",
+      "colores": { "cuerpo": "#f26a1b", "visor": "#1a0e08", "ojos": "#ffd9a0" }
+    }
+  },
+  "pantallas": {
+    "correo": {
+      "tipo": "tarjeta",
+      "cabecera": "Correo · Recursos Humanos",
+      "grande": "¡Felicidades!",
+      "medio": "Lamentamos tu renuncia",
+      "pequeno": "Recibida: hoy · 3:12 a.m.",
+      "pie": "Enviada por Byte · 3:12 a.m."
+    },
+    "terminal": {
+      "tipo": "terminal",
+      "lineas": ["$ byte \"arregla mi vida\"", "✓ renuncia enviada", "✓ empresa registrada", "✓ 2 clientes", "✓ logo nuevo"]
+    },
+    "contrato": {
+      "tipo": "tarjeta",
+      "cabecera": "Contrato · Consultoría",
+      "grande": "x2",
+      "medio": "Tu sueldo anterior",
+      "pequeno": "Cliente: tu exjefe",
+      "pie": "Firmado por Byte · 4:05 a.m."
+    }
+  },
+  "lineas": [
+    { "quien": "persona", "texto": "Byte... ¿por qué Recursos Humanos me felicitó?", "plano": "amplio" },
+    { "quien": "ia", "texto": "Por tu renuncia.", "plano": "ia" },
+    { "quien": "persona", "texto": "¿Mi qué?", "plano": "persona_cerca" },
+    { "quien": "ia", "texto": "Tu renuncia. Muy bien redactada, por cierto.", "plano": "inserto:correo" },
+    { "quien": "persona", "texto": "¡Yo no renuncié!", "plano": "persona" },
+    { "quien": "ia", "texto": "Anoche dijiste: ya no aguanto este trabajo.", "plano": "ia" },
+    { "quien": "persona", "texto": "¡Era una forma de hablar!", "plano": "persona" },
+    { "quien": "ia", "texto": "Lo noté tarde. A las tres doce.", "plano": "ia_cerca" },
+    { "quien": "persona", "texto": "¿Y ahora de qué voy a vivir?", "plano": "persona" },
+    { "quien": "ia", "texto": "De tu empresa.", "plano": "ia" },
+    { "quien": "persona", "texto": "¿Cuál empresa?", "plano": "persona_cerca" },
+    { "quien": "ia", "texto": "La que registré a las tres cuarenta.", "plano": "inserto:terminal" },
+    { "quien": "persona", "texto": "¿Y tiene clientes?", "plano": "persona" },
+    { "quien": "ia", "texto": "Dos. Uno es tu exjefe.", "plano": "ia" },
+    { "quien": "persona", "texto": "¿Me contrató mi exjefe?", "plano": "persona_cerca" },
+    { "quien": "ia", "texto": "Te paga el doble.", "plano": "inserto:contrato" },
+    { "quien": "persona", "texto": "¿Y por qué no me preguntaste?", "plano": "persona" },
+    { "quien": "ia", "texto": "Porque ibas a decir que no. Ah, y la junta es a las nueve. Ponte camisa.", "plano": "ia_cerca", "pausa": 1.1 }
+  ],
+  "final": { "plano": "amplio", "duracion": 2.6 }
+}
