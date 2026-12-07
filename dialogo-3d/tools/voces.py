@@ -110,4 +110,11 @@ data = {"fps": FPS, "total": total, "lineas": lineas, "final": final,
         "personajes": G["personajes"], "pantallas": G["pantallas"], "titulo": G["titulo"]}
 open(os.path.join(ROOT, "assets", "linea-tiempo.js"), "w", encoding="utf-8").write(
     "window.EP = " + json.dumps(data, ensure_ascii=False) + ";\n")
+# La duración del video va escrita en el HTML (el render la lee antes de ejecutar el código)
+import re
+idx = os.path.join(ROOT, "index.html")
+html = open(idx, encoding="utf-8").read()
+html = re.sub(r'data-duration="[0-9.]+"( data-track-index="(?:0|9)")', rf'data-duration="{total}"\1', html)
+html = re.sub(r'(data-composition-id="main" data-start="0" data-duration=")[0-9.]+"', rf'\g<1>{total}"', html)
+open(idx, "w", encoding="utf-8").write(html)
 print("duración total:", total, "s")
