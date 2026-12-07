@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="es" data-resolution="portrait">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800;900&family=JetBrains+Mono:wght@600;800&display=block" rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <script src="assets/three.bundle.js"></script>
+    <script src="assets/narracion.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #030716; }
+      #root { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: #030716; font-family: "Inter", "DejaVu Sans", sans-serif; color: #fff; }
+      #gl { position: absolute; inset: 0; width: 1080px; height: 1920px; }
+      #flash { position: absolute; inset: 0; background: #ffffff; opacity: 0; pointer-events: none; }
+      #alarm { position: absolute; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 220px rgba(255, 110, 20, 0.85); }
+      #grade { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 75% at 50% 45%, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.6) 100%); }
+
+      /* Zona segura 9:16: y 288–1248, x 120–888 */
+      .chip { z-index: 4; }
+      .chip span {
+        position: absolute; top: 330px; left: 50%; transform: translateX(-50%); white-space: nowrap;
+        font-family: "JetBrains Mono", monospace; font-weight: 800; font-size: 29px; letter-spacing: 0.08em;
+        padding: 14px 26px 14px 46px; border-radius: 10px; color: #eafcff;
+        background: rgba(6, 16, 34, 0.75); border: 1px solid var(--c);
+        box-shadow: 0 0 26px color-mix(in srgb, var(--c) 45%, transparent), inset 0 0 18px color-mix(in srgb, var(--c) 18%, transparent);
+      }
+      .chip span::before { content: ""; position: absolute; left: 18px; top: 50%; width: 13px; height: 13px; margin-top: -6.5px; border-radius: 50%; background: var(--c); box-shadow: 0 0 12px var(--c); }
+      #card { position: absolute; left: 140px; width: 800px; top: 520px; z-index: 4; text-align: center; opacity: 0;
+        padding: 46px 40px; border-radius: 18px; background: rgba(6, 16, 34, 0.8); border: 1px solid rgba(110, 230, 255, 0.65);
+        box-shadow: 0 0 60px rgba(62, 230, 255, 0.3); }
+      #card h2 { font-size: 72px; font-weight: 900; line-height: 1.05; }
+      #card p { font-size: 50px; font-weight: 800; color: #ffd23f; margin-top: 18px; }
+
+      .cap { z-index: 5; }
+      .cap div {
+        position: absolute; left: 120px; width: 768px; top: 1100px; text-align: center;
+        font-size: 58px; font-weight: 900; line-height: 1.12; letter-spacing: -0.01em;
+        text-shadow: 0 3px 0 rgba(0, 0, 0, 0.6), 0 0 20px rgba(0, 0, 0, 0.9);
+      }
+      .w { display: inline-block; opacity: 0; margin: 0 0.12em; }
+      .w.k { color: var(--c); text-shadow: 0 0 22px var(--c), 0 3px 0 rgba(0, 0, 0, 0.6); }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="64.02" data-width="1080" data-height="1920">
+      <audio id="nar" src="assets/narracion.wav" data-start="0" data-duration="64.02" data-track-index="9"></audio>
+      <canvas id="gl" class="clip" width="1080" height="1920" data-start="0" data-duration="64.02" data-track-index="0" data-layout-ignore></canvas>
+      <div id="grade"></div>
+      <div id="alarm"></div>
+      <div id="flash"></div>
+      <div id="card"></div>
+      <div id="overlays"></div>
+    </div>
+
+    <script>
+      /*
+        Historia de suspenso en hologramas 3D: casa en corte, monitor de bebé, alerta de audio,
+        ruta de escape y opciones A/B. Tiempos desde assets/narracion.js (tools/voz.py + guion.json).
+        Cada fotograma es función de t (determinista).
+      */
+      const W = 1080, H = 1920, TOTAL = NAR.total, S = NAR.segmentos;
+      const tl = gsap.timeline({ paused: true });
+      const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+      const prog = (t, a, d) => clamp((t - a) / d);
+      const lerp = (a, b, k) => a + (b - a) * k;
+      const eIO = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+      const eOut = (x) => 1 - Math.pow(1 - x, 3);
+      const hash = (a, b = 0) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+      let seed = 51;
+      const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+      const segOf = (e) => S.find((s) => s.escena === e);
+      const segAt = (t) => { for (let i = S.length - 1; i >= 0; i--) if (t >= S[i].inicio - 0.45) return i; return 0; };
+      const wordTime = (esc, re, nth = 0) => { const w = segOf(esc).palabras.filter((p) => re.test(p.w))[nth]; return w ? w.s : segOf(esc).inicio; };
+
+      /* ================= motor ================= */
+      const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById("gl"), antialias: true, preserveDrawingBuffer: true });
+      renderer.setPixelRatio(1); renderer.setSize(W, H, false);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color("#030716");
+      scene.fog = new THREE.Fog("#030716", 18, 60);
+      const camera = new THREE.PerspectiveCamera(36, W / H, 0.05, 300);
+      scene.add(new THREE.HemisphereLight("#4d6cff", "#02030a", 0.5));
+
+      const canvasTex = (w, h, draw) => { const c = document.createElement("canvas"); c.width = w; c.height = h; draw && draw(c.getContext("2d"), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.userData.canvas = c; return t; };
+      const glowTex = canvasTex(128, 128, (g) => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.3, "rgba(255,255,255,0.35)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); });
+      const glow = (c, s, o = 1) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.setScalar(s); return sp; };
+
+      // estrellas
+      const sp = []; for (let i = 0; i < 1600; i++) { const r = 70 + rnd() * 90, a = rnd() * Math.PI * 2, b = (rnd() - 0.3) * 1.3; sp.push(Math.cos(a) * Math.cos(b) * r, Math.sin(b) * r, Math.sin(a) * Math.cos(b) * r); }
+      scene.add(new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(sp, 3)), new THREE.PointsMaterial({ color: "#cfe0ff", size: 0.3, fog: false })));
+      [["#2b4bff", -40, 10, -90, 90], ["#6a2bff", 40, 30, -110, 70]].forEach(([c, x, y, z, s]) => { const n = glow(c, s, 0.12); n.position.set(x, y, z); scene.add(n); });
+
+      /* ================= material holográfico ================= */
+      const holoMats = [];
+      function holoMat(color, base = 0.06, fres = 0.9) {
+        const m = new THREE.ShaderMaterial({
+          uniforms: { color: { value: new THREE.Color(color) }, opacity: { value: 1 }, time: { value: 0 }, base: { value: base }, fres: { value: fres }, wipe: { value: 99 } },
+          vertexShader: "varying vec3 vN; varying vec3 vV; varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vN = normalize(normalMatrix * normal); vec4 mv = viewMatrix * w; vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }",
+          fragmentShader: "uniform vec3 color; uniform float opacity; uniform float time; uniform float base; uniform float fres; uniform float wipe; varying vec3 vN; varying vec3 vV; varying vec3 vW; void main(){ if (vW.y > wipe) discard; float fr = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0); float scan = 0.88 + 0.12 * sin(vW.y * 40.0 - time * 3.0); float edge = smoothstep(0.08, 0.0, abs(vW.y - wipe)) * 2.0; gl_FragColor = vec4(color * (0.7 + fr * 1.3 + edge), (base + fr * fres) * scan * opacity + edge * opacity); }",
+          transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+        });
+        holoMats.push(m); return m;
+      }
+      const edgeMat = (c, o = 0.9) => new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false });
+      function holoBox(w, h, d, x, y, z, color = "#3ee6ff", parent, base = 0.03) {
+        const g = new THREE.BoxGeometry(w, h, d);
+        const m = new THREE.Mesh(g, holoMat(color, base, 0.35)); m.position.set(x, y, z); parent.add(m);
+        const e = new THREE.LineSegments(new THREE.EdgesGeometry(g), edgeMat(color, 0.75)); m.add(e);
+        return m;
+      }
+
+      /* ================= casa en corte ================= */
+      const house = new THREE.Group(); scene.add(house);
+      const C = "#3ee6ff", O = "#ff8a1f";
+      // pisos y paredes (sin pared frontal: corte)
+      holoBox(7, 0.12, 4.2, 0, 0, 0, C, house, 0.08);
+      holoBox(7, 0.12, 4.2, 0, 3.0, 0, C, house, 0.06);
+      holoBox(7, 6.0, 0.08, 0, 3.0, -2.1, C, house, 0.02);
+      holoBox(0.08, 6.0, 4.2, -3.5, 3.0, 0, C, house, 0.02);
+      holoBox(0.08, 6.0, 4.2, 3.5, 3.0, 0, C, house, 0.02);
+      holoBox(0.08, 2.9, 4.2, 0.3, 4.5, 0, C, house, 0.02); // pared entre pasillo y cuarto del bebé
+      // techo a dos aguas
+      const roofPts = [[-3.7, 6.0], [0, 8.0], [3.7, 6.0]];
+      const roofG = new THREE.BufferGeometry().setFromPoints(roofPts.flatMap(([x, y]) => [new THREE.Vector3(x, y, 2.1)]).concat(roofPts.map(([x, y]) => new THREE.Vector3(x, y, -2.1))));
+      [[0, 1], [1, 2], [3, 4], [4, 5], [1, 4], [0, 3], [2, 5]].forEach(([a, b]) => { const pts = [roofG.attributes.position, null]; const v = (i) => new THREE.Vector3().fromBufferAttribute(roofG.attributes.position, i); house.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([v(a), v(b)]), edgeMat(C, 0.6))); });
+      // escalera: abajo a la derecha (x 2.4) sube hacia la izquierda hasta el piso de arriba (x -0.6)
+      const STEPS = 12;
+      for (let i = 0; i < STEPS; i++) holoBox(0.3, 0.14, 1.1, 2.4 - i * 0.26, 0.12 + i * 0.245, -1.35, C, house, 0.05);
+      // sala: sillón, mesa y tele
+      holoBox(2.0, 0.5, 0.8, -2.1, 0.35, 0.6, C, house, 0.06);
+      holoBox(2.0, 0.6, 0.2, -2.1, 0.75, 0.25, C, house, 0.06);
+      holoBox(0.9, 0.35, 0.6, -2.1, 0.25, 1.6, C, house, 0.04);
+      // cuarto del bebé: cuna con barrotes, ventana y lámpara
+      const nursery = new THREE.Group(); nursery.position.set(1.9, 3.06, -0.2); house.add(nursery);
+      holoBox(1.5, 0.1, 0.8, 0, 0.6, 0, C, nursery, 0.06);
+      for (let i = 0; i <= 10; i++) { holoBox(0.03, 0.55, 0.03, -0.75 + i * 0.15, 0.9, 0.4, C, nursery, 0.1); holoBox(0.03, 0.55, 0.03, -0.75 + i * 0.15, 0.9, -0.4, C, nursery, 0.1); }
+      [[-0.75, 0.4], [0.75, 0.4], [-0.75, -0.4], [0.75, -0.4]].forEach(([x, z]) => holoBox(0.06, 1.25, 0.06, x, 0.62, z, C, nursery, 0.08));
+      const win = holoBox(1.2, 1.1, 0.04, 0, 1.6, -1.85, "#7f9bff", nursery, 0.08);
+      const moon = glow("#9fb8ff", 1.4, 0.35); moon.position.set(0.2, 1.7, -1.9); nursery.add(moon);
+      // bebé (pequeña silueta dormida)
+      const babyM = holoMat(C, 0.25, 0.9);
+      const baby = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.32, 8, 16), babyM); baby.rotation.z = Math.PI / 2; baby.position.set(0.05, 0.78, 0); nursery.add(baby);
+      const babyHead = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), babyM); babyHead.position.set(-0.32, 0.8, 0); nursery.add(babyHead);
+      // monitor de bebé (cámara en la pared del cuarto)
+      const cam = holoBox(0.18, 0.14, 0.1, 0.65, 2.3, -1.8, C, nursery, 0.2);
+      const camLed = glow(C, 0.4, 0.9); camLed.position.set(0.65, 2.3, -1.7); nursery.add(camLed);
+
+      function silhouette(color, sitting = false) {
+        const g = new THREE.Group(); const m = holoMat(color, 0.12, 1.0);
+        const add = (geo, x, y, z, rx = 0, rz = 0) => { const s = new THREE.Mesh(geo, m); s.position.set(x, y, z); s.rotation.set(rx, 0, rz); g.add(s); return s; };
+        if (sitting) {
+          add(new THREE.CapsuleGeometry(0.22, 0.5, 8, 16), 0, 0.95, 0);
+          add(new THREE.SphereGeometry(0.17, 18, 14), 0, 1.55, 0.05);
+          [-0.13, 0.13].forEach((x) => { add(new THREE.CapsuleGeometry(0.09, 0.4, 6, 12), x, 0.62, 0.3, Math.PI / 2); add(new THREE.CapsuleGeometry(0.08, 0.4, 6, 12), x, 0.3, 0.55); });
+          [-1, 1].forEach((sd) => add(new THREE.CapsuleGeometry(0.07, 0.42, 6, 12), sd * 0.3, 0.95, 0.12, 0.6));
+          const phone = add(new THREE.BoxGeometry(0.18, 0.28, 0.03), 0.02, 1.05, 0.45, -0.6); phone.material = holoMat("#ffffff", 0.5, 1);
+        } else {
+          add(new THREE.CapsuleGeometry(0.24, 0.65, 8, 16), 0, 1.15, 0);
+          add(new THREE.SphereGeometry(0.18, 18, 14), 0, 1.85, 0);
+          [-0.13, 0.13].forEach((x) => add(new THREE.CapsuleGeometry(0.09, 0.7, 6, 12), x, 0.45, 0));
+          [-1, 1].forEach((sd) => add(new THREE.CapsuleGeometry(0.07, 0.6, 6, 12), sd * 0.32, 1.2, 0, 0, sd * 0.12));
+        }
+        g.userData.mat = m; return g;
+      }
+      const you = silhouette(C, true); you.position.set(-2.1, 0, 0.75); house.add(you);
+      const youGlow = glow(C, 2.2, 0.0); youGlow.position.set(-2.1, 1.0, 0.9); house.add(youGlow);
+      // intruso en la esquina ciega del cuarto (se dibuja de abajo hacia arriba)
+      const intruder = silhouette(O, false); intruder.position.set(3.0, 3.06, -1.6); intruder.rotation.y = -0.5; house.add(intruder);
+      const intruderSolid = new THREE.Group(); intruder.add(intruderSolid);
+      const intruderGlow = glow(O, 2.6, 0); intruderGlow.position.set(3.0, 4.2, -1.5); house.add(intruderGlow);
+
+      // ruta de escape: cuarto → pasillo → escalera → sala
+      const routePts = [[1.9, 3.15, 0.5], [0.3, 3.15, 0.3], [-0.6, 3.15, -1.0], [-0.55, 3.1, -1.35], [2.4, 0.2, -1.35], [2.4, 0.15, 0.0], [-1.4, 0.15, 0.9]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
+      const routeCurve = new THREE.CatmullRomCurve3(routePts, false, "catmullrom", 0.1);
+      const routeGeo = new THREE.TubeGeometry(routeCurve, 240, 0.07, 10, false);
+      const routeMat = holoMat(O, 0.9, 1.0);
+      const route = new THREE.Mesh(routeGeo, routeMat); house.add(route);
+      const routeHead = glow(O, 1.0, 0); house.add(routeHead);
+
+      /* ================= pantalla del monitor (textura animada) ================= */
+      const monTex = canvasTex(900, 620);
+      const monitor = new THREE.Group(); monitor.position.set(-2.1, 3.3, 2.4); scene.add(monitor);
+      const screen = new THREE.Mesh(new THREE.PlaneGeometry(2.25, 1.55), new THREE.MeshBasicMaterial({ map: monTex, toneMapped: false, transparent: true }));
+      monitor.add(screen);
+      const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2.3, 1.6, 0.04)), edgeMat(C, 0.9)); monitor.add(frame);
+      const monGlow = glow(C, 4.5, 0.15); monGlow.position.z = -0.1; monitor.add(monGlow);
+      // barras del espectro de audio debajo de la pantalla
+      const bars = Array.from({ length: 24 }, (_, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1, 0.06), holoMat(C, 0.6, 0.8)); m.position.set(-1.05 + i * 0.0913, -1.05, 0); monitor.add(m); return m; });
+      function drawMonitor(t, alertK) {
+        const c = monTex.userData.canvas, g = c.getContext("2d"), w = c.width, h = c.height, f = Math.floor(t * 30);
+        g.fillStyle = "#03140f"; g.fillRect(0, 0, w, h);
+        // escena de visión nocturna: cuna vista desde la cámara
+        const vg = g.createRadialGradient(w * 0.5, h * 0.55, 40, w * 0.5, h * 0.55, w * 0.6); vg.addColorStop(0, "#1d6e5a"); vg.addColorStop(1, "#031510"); g.fillStyle = vg; g.fillRect(0, 0, w, h);
+        g.strokeStyle = "#8ff7d8"; g.lineWidth = 6; g.globalAlpha = 0.85;
+        g.strokeRect(w * 0.22, h * 0.42, w * 0.56, h * 0.32);
+        for (let i = 0; i <= 14; i++) { const x = w * 0.22 + (i / 14) * w * 0.56; g.beginPath(); g.moveTo(x, h * 0.42); g.lineTo(x, h * 0.74); g.stroke(); }
+        g.fillStyle = "#b9ffe9"; g.globalAlpha = 0.75; g.beginPath(); g.ellipse(w * 0.47, h * 0.62, 70, 30, 0, 0, 7); g.fill(); g.beginPath(); g.arc(w * 0.36, h * 0.6, 26 + Math.sin(t * 1.6) * 1.5, 0, 7); g.fill();
+        // sombra en la esquina (solo en la alerta, muy tenue)
+        if (alertK > 0) { g.globalAlpha = 0.25 * alertK; g.fillStyle = "#000"; g.beginPath(); g.ellipse(w * 0.88, h * 0.28, 40, 120, 0, 0, 7); g.fill(); }
+        // grano
+        g.globalAlpha = 0.12; for (let i = 0; i < 380; i++) { g.fillStyle = hash(i, f) > 0.5 ? "#c9ffee" : "#000"; g.fillRect(hash(i, f + 7) * w, hash(i + 3, f) * h, 3, 3); }
+        g.globalAlpha = 1;
+        // interfaz
+        g.fillStyle = "rgba(0,0,0,0.45)"; g.fillRect(0, 0, w, 64); g.fillRect(0, h - 92, w, 92);
+        g.font = "800 34px 'JetBrains Mono', monospace"; g.fillStyle = "#cffff0";
+        const mins = 42 + Math.floor(alertK > 0 ? 10 : 0);
+        g.fillText(`01:${String(mins).padStart(2, "0")} AM`, 24, 44);
+        g.fillStyle = f % 30 < 15 ? "#ff3b3b" : "#5a1a1a"; g.beginPath(); g.arc(w - 150, 32, 12, 0, 7); g.fill();
+        g.fillStyle = "#cffff0"; g.fillText("REC", w - 126, 44);
+        // LED de sonido
+        const ledOn = alertK > 0 && f % 12 < 7;
+        g.fillStyle = alertK > 0 ? (ledOn ? "#ff8a1f" : "#5a2c0a") : "#2bd6ff"; g.beginPath(); g.arc(46, h - 46, 18, 0, 7); g.fill();
+        if (ledOn) { g.shadowColor = "#ff8a1f"; g.shadowBlur = 30; g.fill(); g.shadowBlur = 0; }
+        // línea de audio
+        g.strokeStyle = alertK > 0 ? "#ff9a3c" : "#7ff0ff"; g.lineWidth = 4; g.beginPath();
+        for (let x = 90; x < w - 30; x += 6) { const amp = alertK > 0 ? (18 + 30 * alertK) * (0.4 + hash(x, f)) * Math.sin(x * 0.11 + t * 30) : 1.5 * Math.sin(x * 0.07 + t * 3); const y = h - 46 + amp; x === 90 ? g.moveTo(x, y) : g.lineTo(x, y); }
+        g.stroke();
+        monTex.needsUpdate = true;
+      }
+
+      /* ================= tarjetas de opciones A / B ================= */
+      function optionTex(kind) {
+        return canvasTex(960, 600, (g, w, h) => {
+          const col = kind === "A" ? "#ff8a1f" : "#3ee6ff";
+          g.fillStyle = "rgba(6,16,34,0.85)"; g.fillRect(0, 0, w, h);
+          g.strokeStyle = col; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
+          g.fillStyle = col; g.font = "900 96px Inter, sans-serif"; g.textAlign = "left"; g.fillText(`OPCIÓN ${kind}`, 420, 200);
+          g.font = "800 50px Inter, sans-serif"; g.fillStyle = "#ffffff"; g.fillText(kind === "A" ? "Subir y enfrentar" : "Llamar y vigilar", 420, 300);
+          g.font = "600 38px Inter, sans-serif"; g.fillStyle = "#b9d6e6"; g.fillText(kind === "A" ? "con un cuchillo de la cocina" : "911 en silencio, desde abajo", 420, 370);
+          g.save(); g.translate(-40, -150); g.scale(0.8, 0.8); g.textAlign = "center";
+          g.lineWidth = 10; g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = col; g.fillStyle = col;
+          if (kind === "A") {
+            // escalera con flecha hacia arriba
+            g.beginPath(); let x = 150, y = 720; g.moveTo(x, y); for (let i = 0; i < 5; i++) { g.lineTo(x, y - 80); x += 80; y -= 80; g.lineTo(x, y); } g.stroke();
+            g.beginPath(); g.moveTo(200, 640); g.lineTo(520, 320); g.stroke();
+            g.beginPath(); g.moveTo(520, 320); g.lineTo(450, 330); g.lineTo(510, 390); g.closePath(); g.fill();
+
+          } else {
+            // teléfono con 911 y un ojo vigilando
+            g.strokeRect(150, 230, 250, 430); g.font = "900 96px 'JetBrains Mono', monospace"; g.fillText("911", 275, 480);
+            g.beginPath(); g.ellipse(275, 740, 120, 50, 0, 0, 7); g.stroke(); g.beginPath(); g.arc(275, 740, 26, 0, 7); g.fill();
+          }
+          g.restore();
+        });
+      }
+      const options = new THREE.Group(); scene.add(options); options.position.set(0, 2.6, -40);
+      const optA = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.5), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false }));
+      const optB = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.5), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false }));
+      optA.position.set(0, 0.82, 0); optA.rotation.x = 0.06; optB.position.set(0, -0.82, 0); optB.rotation.x = -0.06;
+      options.add(optA, optB);
+      const vsLine = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.015), new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.5 })); vsLine.position.y = 0; options.add(vsLine);
+      const glowA = glow("#ff8a1f", 3.5, 0), glowB = glow("#3ee6ff", 3.5, 0); glowA.position.set(0, 0.82, -0.3); glowB.position.set(0, -0.82, -0.3); options.add(glowA, glowB);
+
+      /* ================= cámara y escenas ================= */
+      const tVoz = wordTime("alerta", /^voz$/i);
+      const tA = wordTime("opciones", /^Opción$/, 0), tB = wordTime("opciones", /^Opción$/, 1);
+      const tLed = wordTime("alerta", /^parpadea$/i);
+      function draw(t) {
+        const i = segAt(t), s = S[i], p = clamp((t - s.inicio) / (s.fin - s.inicio)), esc = s.escena;
+        holoMats.forEach((m) => (m.uniforms.time.value = t));
+        house.visible = true; monitor.visible = esc === "monitor" || (esc === "alerta" && t < tVoz - 0.2); options.visible = esc === "opciones";
+        // bebé respira, LED de la cámara
+        baby.scale.y = 1 + Math.sin(t * 1.6) * 0.05; camLed.material.opacity = 0.6 + 0.4 * Math.sin(t * 3);
+        // intruso: aparece cuando se oye la voz
+        const rev = prog(t, tVoz, 2.2);
+        intruder.visible = t >= tVoz; intruder.userData.mat.uniforms.wipe.value = 3.06 + rev * 2.2;
+        intruderGlow.material.opacity = t >= tVoz ? 0.35 + 0.2 * Math.sin(t * 6) : 0;
+        // ruta de escape
+        const rk = esc === "ruta" || esc === "opciones" || esc === "cierre" ? eIO(prog(t, segOf("ruta").inicio + 1.2, 3.5)) : 0;
+        route.visible = rk > 0.001; routeGeo.setDrawRange(0, Math.floor(routeGeo.index.count * rk / 3) * 3);
+        if (rk > 0 && rk < 1) { routeHead.position.copy(routeCurve.getPointAt(rk)); routeHead.material.opacity = 0.9; } else routeHead.material.opacity = 0;
+        const youBlink = esc === "ruta" ? (Math.floor(t * 3) % 2 ? 1 : 0.35) : 1;
+        you.userData.mat.uniforms.opacity.value = youBlink; youGlow.material.opacity = esc === "ruta" ? 0.5 * youBlink : 0.15;
+        let pos, look;
+        const HC = new THREE.Vector3(0, 3.0, 0);
+        if (esc === "casa") {
+          const a = lerp(-0.5, 0.15, eIO(p)), r = lerp(19, 15.5, eIO(p));
+          pos = new THREE.Vector3(Math.sin(a) * r, lerp(7.5, 5.2, p), Math.cos(a) * r); look = new THREE.Vector3(0, 3.1, 0);
+          monitor.visible = false;
+        } else if (esc === "monitor" || (esc === "alerta" && t < tVoz - 0.2)) {
+          const alertK = esc === "alerta" ? eOut(prog(t, tLed, 0.8)) : 0;
+          drawMonitor(t, alertK);
+          const k = esc === "monitor" ? eIO(clamp(p * 1.5)) : 1;
+          pos = new THREE.Vector3(lerp(-0.6, -2.1, k), lerp(4.6, 3.25, k), lerp(14, 9.0, k) + (esc === "alerta" ? -0.9 * eIO(prog(t, s.inicio, tVoz - s.inicio)) : 0)); look = new THREE.Vector3(-2.1, 2.8, 2.4);
+          if (alertK > 0) { pos.x += (hash(Math.floor(t * 30), 1) - 0.5) * 0.04 * alertK; pos.y += (hash(Math.floor(t * 30), 2) - 0.5) * 0.04 * alertK; }
+          bars.forEach((b, k2) => { const v = alertK > 0 ? (0.15 + hash(k2, Math.floor(t * 20)) * 1.4) * alertK : 0.04 + 0.02 * Math.sin(t * 2 + k2); b.scale.y = Math.max(0.02, v); b.position.y = -1.05 + b.scale.y / 2; b.material.uniforms.color.value.set(alertK > 0 ? O : C); });
+          monGlow.material.color.set(alertK > 0 ? O : C);
+        } else if (esc === "alerta") {
+          // cuarto del bebé de cerca: la silueta se dibuja en la esquina ciega
+          const k = eIO(prog(t, tVoz - 0.2, s.fin - tVoz));
+          pos = new THREE.Vector3(lerp(1.5, 0.9, k), lerp(4.6, 4.3, k), lerp(6.6, 5.6, k)); look = new THREE.Vector3(2.3, 3.9, -0.8);
+          pos.x += (hash(Math.floor(t * 30), 3) - 0.5) * 0.03; pos.y += (hash(Math.floor(t * 30), 4) - 0.5) * 0.03;
+        } else if (esc === "ruta") {
+          const a = lerp(0.35, -0.2, eIO(p));
+          pos = new THREE.Vector3(Math.sin(a) * 15.5, lerp(5.4, 4.6, p), Math.cos(a) * 15.5); look = new THREE.Vector3(0.2, 2.6, 0);
+        } else if (esc === "opciones") {
+          const sel = t >= tB ? 1 : t >= tA ? 0 : -1;
+          optA.material.map = optA.material.map || optionTex("A"); optB.material.map = optB.material.map || optionTex("B");
+          const ia = eOut(prog(t, tA - 0.3, 0.6)), ib = eOut(prog(t, tB - 0.3, 0.6));
+          optA.material.opacity = Math.max(0.15, ia) * (sel === 1 ? 0.55 : 1); optB.material.opacity = ib;
+          optA.scale.setScalar(0.85 + 0.15 * ia + (sel === 0 ? 0.06 : 0)); optB.scale.setScalar(0.85 + 0.15 * ib + (sel === 1 ? 0.06 : 0));
+          glowA.material.opacity = sel === 0 ? 0.35 : 0.08; glowB.material.opacity = sel === 1 ? 0.35 : 0.05;
+          house.visible = false;
+          pos = new THREE.Vector3(Math.sin(t * 0.2) * 0.15, 1.6, -40 + lerp(12.8, 12.3, eIO(p))); look = new THREE.Vector3(0, 1.45, -40);
+        } else {
+          house.visible = true;
+          const k = eIO(p);
+          pos = new THREE.Vector3(0, lerp(5, 14, k), lerp(16, 46, k)); look = new THREE.Vector3(0, lerp(3, 12, k), lerp(0, -30, k));
+        }
+        camera.position.copy(pos); camera.lookAt(look);
+        renderer.render(scene, camera);
+      }
+
+      /* ================= capa HTML ================= */
+      const ov = document.getElementById("overlays");
+      S.forEach((s) => {
+        if (!s.etiqueta) return;
+        const d = document.createElement("div"); d.className = "clip chip"; d.style.setProperty("--c", s.color);
+        const st = s.escena === "alerta" ? tVoz : s.inicio + 0.6;
+        d.dataset.start = st.toFixed(2); d.dataset.duration = (s.fin - st + 0.2).toFixed(2); d.dataset.trackIndex = "2";
+        d.innerHTML = `<span>${s.etiqueta}</span>`; ov.appendChild(d);
+        tl.fromTo(d.firstChild, { opacity: 0, clipPath: "inset(0 100% 0 0)" }, { opacity: 1, clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "power2.out" }, st);
+      });
+      S.forEach((s) => {
+        const chunks = []; let cur = [];
+        s.palabras.forEach((w, j) => { cur.push(w); const end = /[.?!…,:;"]$/.test(w.w) || cur.length >= 4; if (end || j === s.palabras.length - 1) { chunks.push(cur); cur = []; } });
+        chunks.forEach((ch, ci) => {
+          const st = ch[0].s, en = ci + 1 < chunks.length ? chunks[ci + 1][0].s : ch[ch.length - 1].e + 0.35;
+          const d = document.createElement("div"); d.className = "clip cap"; d.dataset.start = (st - 0.03).toFixed(3); d.dataset.duration = (en - st).toFixed(3); d.dataset.trackIndex = "3";
+          const bx = document.createElement("div");
+          ch.forEach((w, wi) => {
+            const isOpt = s.escena === "opciones" && (/^Opción$/.test(w.w) || /^[AB]:$/.test(w.w));
+            const col = isOpt ? (/B/.test(w.w) || (/^Opción$/.test(w.w) && /^B/.test((ch[wi + 1] || {}).w || "")) ? "#3ee6ff" : "#ff8a1f") : s.color;
+            const sp = document.createElement("span"); sp.className = "w" + (w.k || isOpt ? " k" : ""); sp.style.setProperty("--c", col); sp.textContent = w.w; bx.appendChild(sp);
+            tl.fromTo(sp, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.14, ease: "power2.out" }, w.s);
+          });
+          d.appendChild(bx); ov.appendChild(d);
+        });
+      });
+      S.slice(1).forEach((s) => { tl.fromTo("#flash", { opacity: 0 }, { opacity: 0.25, duration: 0.12, immediateRender: false }, s.inicio - 0.28); tl.to("#flash", { opacity: 0, duration: 0.3 }, s.inicio - 0.16); });
+      // alarma: borde naranja pulsando desde la voz hasta el final de la ruta
+      tl.fromTo("#flash", { opacity: 0 }, { opacity: 0.6, duration: 0.08, immediateRender: false }, tVoz - 0.1); tl.to("#flash", { opacity: 0, duration: 0.5 }, tVoz - 0.02);
+      const alarmEnd = segOf("ruta").fin;
+      for (let x = tVoz; x < alarmEnd; x += 1.2) { tl.fromTo("#alarm", { opacity: 0 }, { opacity: 0.85, duration: 0.25, immediateRender: false }, x); tl.to("#alarm", { opacity: 0, duration: 0.6 }, x + 0.25); }
+      const fin = segOf("cierre");
+      document.getElementById("card").innerHTML = `<h2>${fin.tarjeta[0]}</h2><p>${fin.tarjeta[1]}</p>`;
+      tl.fromTo("#card", { opacity: 0, y: 24, scale: 0.92 }, { opacity: 1, y: 0, scale: 1, duration: 0.7, ease: "back.out(2)" }, fin.inicio + 0.3);
+      tl.to("#root", { opacity: 0, duration: 0.6 }, TOTAL - 0.6);
+
+      const clock = { t: 0 };
+      tl.to(clock, { t: TOTAL, duration: TOTAL, ease: "none", onUpdate: () => draw(clock.t) }, 0);
+
+      window.__hf = window.__hf || {};
+      window.__hf.buildReady = window.__hf.buildReady || {};
+      window.__hf.buildReady["escena"] = Promise.all([document.fonts.load("900 92px Inter"), document.fonts.load("800 34px 'JetBrains Mono'")]).catch(() => {}).then(async () => {
+        optA.material.map = optionTex("A"); optB.material.map = optionTex("B"); optA.material.needsUpdate = optB.material.needsUpdate = true;
+        drawMonitor(0, 0);
+        draw(clock.t);
+        await renderer.compileAsync(scene, camera);
+        draw(clock.t);
+      });
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
