@@ -112,8 +112,16 @@ fl = "".join(f"[{k + 2}]adelay={int(max(0, s) * 1000)}:all=1,volume=0.5[w{k}];" 
 fl += "[0][1]" + "".join(f"[w{k}]" for k in range(len(ws_t))) + f"amix=inputs={2 + len(ws_t)}:normalize=0:duration=first,atrim=0:{total}[o]"
 subprocess.run(args + ["-filter_complex", fl, "-map", "[o]", "-ar", str(SR), "-ac", "2", os.path.join(ROOT, "assets", "narracion.wav")], check=True)
 
+# Volumen de la voz cuadro a cuadro (30 fps) para mover la boca de los personajes
+import array, math, wave
+with wave.open(solo) as w:
+    pcm = array.array("h", w.readframes(w.getnframes())); sr = w.getframerate()
+paso = sr // 30
+env = [math.sqrt(sum(x * x for x in pcm[i:i + paso]) / max(1, len(pcm[i:i + paso]))) for i in range(0, len(pcm), paso)]
+pico = sorted(env)[int(len(env) * 0.98)] or 1
+env = [round(min(1, v / pico), 3) for v in env]
 open(os.path.join(ROOT, "assets", "narracion.js"), "w", encoding="utf-8").write(
-    "window.NAR = " + json.dumps({"total": total, "titulo": G["titulo"], "segmentos": segs}, ensure_ascii=False) + ";\n")
+    "window.NAR = " + json.dumps({"total": total, "titulo": G["titulo"], "segmentos": segs, "boca": env}, ensure_ascii=False) + ";\n")
 idx = os.path.join(ROOT, "index.html")
 if os.path.exists(idx):
     h = open(idx, encoding="utf-8").read()
