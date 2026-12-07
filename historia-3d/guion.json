@@ -1,0 +1,13 @@
+{
+  "titulo": "El monitor del bebé",
+  "voz": "nPczCjzI2devNBz1zQrb",
+  "notas": "Historia de suspenso '¿qué harías tú?'. Cada segmento: escena 3D, palabra clave, etiqueta de dato y 'golpe' (palabra donde suena un impacto).",
+  "segmentos": [
+    { "escena": "casa", "texto": "Estás cuidando a tu sobrino pequeño por la noche. Lo dejas dormido en su cuna, bajas a la sala y enciendes el monitor de video para vigilarlo desde el sillón.", "clave": "monitor de video", "color": "#3ee6ff" },
+    { "escena": "monitor", "texto": "Todo parece normal... la habitación está oscura, el bebé respira tranquilo y no se escucha ni un solo ruido en toda la casa.", "clave": "ni un solo ruido", "color": "#3ee6ff", "etiqueta": "01:42 AM / AUDIO EN REPOSO" },
+    { "escena": "alerta", "texto": "Pero diez minutos después, la luz del sensor de sonido del monitor parpadea en naranja. Subes el volumen al máximo, miras la pantalla... el bebé sigue dormido, pero por el altavoz escuchas una voz de adulto susurrando desde adentro del cuarto: \"Shhh, ya casi nos vamos\".", "clave": "ya casi nos vamos", "color": "#ff8a1f", "etiqueta": "ALERTA DE AUDIO / VOZ DETECTADA", "golpe": "voz" },
+    { "escena": "ruta", "texto": "Te quedas helado. La habitación está en el segundo piso y la única salida es la escalera que da directo hacia donde estás tú. Tienes solo unos segundos para actuar antes de que esa persona se mueva.", "clave": "unos segundos", "color": "#ff8a1f", "etiqueta": "ÚNICA SALIDA / ESCALERA PRINCIPAL" },
+    { "escena": "opciones", "texto": "¿Qué haces? Opción A: subes corriendo las escaleras con un cuchillo de la cocina para sacar al bebé antes de que escape. Opción B: llamas al 911 en silencio mientras vigilas la puerta y la escalera desde abajo sin subir.", "voz_texto": "¿Qué haces? Opción A: subes corriendo las escaleras con un cuchillo de la cocina para sacar al bebé antes de que escape. Opción B: llamas al nueve uno uno en silencio mientras vigilas la puerta y la escalera desde abajo sin subir.", "clave": "Opción", "color": "#ffd23f" },
+    { "escena": "cierre", "texto": "Escribe A o B en los comentarios y explica por qué sobrevivirías.", "clave": "A o B", "color": "#3ee6ff", "tarjeta": ["¿Qué harías tú?", "Comenta A o B ↓"] }
+  ]
+}

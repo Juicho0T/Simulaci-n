@@ -1,0 +1,7 @@
+.hyperframes/
+node_modules/
+renders/work-*/
+renders/.*
+# Los MP4 de este proyecto pasan de 100 MB (límite de GitHub): no se suben
+renders/*.mp4
+renders/*.mp4
