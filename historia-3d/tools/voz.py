@@ -67,24 +67,59 @@ def palabras(texto_sub, al):
         out.append({"w": w, "s": round(a, 3), "e": round(t0 + (t1 - t0) * acc / tot, 3)})
     return out
 
-t = LEAD
-segs, pistas = [], []
-for i, sg in enumerate(G["segmentos"]):
-    wav, dur, al = tts(sg.get("voz_texto") or sg["texto"])
-    ws = palabras(sg["texto"], al)
+def marcar_clave(sg, ws):
     clave = [norm(x) for x in sg.get("clave", "").split()]
     n = len(clave)
     for k in range(len(ws) - n + 1):
         if n and [norm(w["w"]) for w in ws[k:k + n]] == clave:
             for w in ws[k:k + n]: w["k"] = 1
             break
-    for w in ws: w["s"] = round(w["s"] + t, 3); w["e"] = round(w["e"] + t, 3)
-    seg = {k: v for k, v in sg.items() if k not in ("voz_texto",)}
-    seg.update({"inicio": round(t, 3), "fin": round(t + dur, 3), "palabras": ws})
-    segs.append(seg); pistas.append((wav, t))
-    print(f"{t:6.2f}-{t + dur:6.2f} [{sg['escena']}] {sg['texto'][:60]}...")
-    t += dur + GAP
-total = round(t - GAP + TAIL, 2)
+
+def stt(path):
+    """Transcripción con tiempos por palabra (ElevenLabs Scribe); se guarda para no volver a cobrar."""
+    js = os.path.join(CACHE, "stt-" + hashlib.sha1(open(path, "rb").read()).hexdigest()[:12] + ".json")
+    if not os.path.exists(js):
+        out = subprocess.check_output(["curl", "-s", "-H", "xi-api-key: proxy-injected", "-F", "model_id=scribe_v1", "-F", "language_code=spa",
+                                       "-F", "timestamps_granularity=word", "-F", f"file=@{path}", "https://api.elevenlabs.io/v1/speech-to-text"])
+        open(js, "wb").write(out)
+    return [w for w in json.load(open(js))["words"] if w["type"] == "word"]
+
+segs, pistas = [], []
+EXT = G.get("audio")  # narración ya grabada (por ejemplo, descargada de ElevenLabs)
+if EXT:
+    ext = os.path.join(ROOT, EXT)
+    sw = stt(ext); j = 0
+    for sg in G["segmentos"]:
+        ws = []
+        for w in sg["texto"].split():
+            # busca la palabra en las siguientes de la transcripción (tolera "diez" vs "10", etc.)
+            hit = next((k for k in range(j, min(j + 4, len(sw))) if norm(sw[k]["text"]) == norm(w)), None)
+            k = hit if hit is not None else min(j, len(sw) - 1)
+            ws.append({"w": w, "s": round(sw[k]["start"], 3), "e": round(sw[k]["end"], 3)})
+            j = k + 1
+        marcar_clave(sg, ws)
+        seg = {k: v for k, v in sg.items() if k not in ("voz_texto",)}
+        seg.update({"inicio": ws[0]["s"], "fin": ws[-1]["e"], "palabras": ws})
+        segs.append(seg)
+        print(f"{seg['inicio']:6.2f}-{seg['fin']:6.2f} [{sg['escena']}] {sg['texto'][:60]}...")
+    dur = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", ext]).decode())
+    extwav = os.path.join(CACHE, "externo.wav")
+    subprocess.run(FF + ["-i", ext, "-ar", str(SR), "-ac", "1", extwav], check=True)
+    pistas.append((extwav, 0.0))
+    total = round(max(dur, segs[-1]["fin"]) + TAIL, 2)
+else:
+    t = LEAD
+    for i, sg in enumerate(G["segmentos"]):
+        wav, dur, al = tts(sg.get("voz_texto") or sg["texto"])
+        ws = palabras(sg["texto"], al)
+        marcar_clave(sg, ws)
+        for w in ws: w["s"] = round(w["s"] + t, 3); w["e"] = round(w["e"] + t, 3)
+        seg = {k: v for k, v in sg.items() if k not in ("voz_texto",)}
+        seg.update({"inicio": round(t, 3), "fin": round(t + dur, 3), "palabras": ws})
+        segs.append(seg); pistas.append((wav, t))
+        print(f"{t:6.2f}-{t + dur:6.2f} [{sg['escena']}] {sg['texto'][:60]}...")
+        t += dur + GAP
+    total = round(t - GAP + TAIL, 2)
 
 # Ambiente espacial (drone suave) y whoosh en cada cambio de escena
 amb = os.path.join(CACHE, "ambiente.wav")
