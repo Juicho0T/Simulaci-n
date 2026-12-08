@@ -9,6 +9,9 @@ Los segmentos ya generados quedan en .hyperframes/voz/ y no se vuelven a cobrar.
 """
 import base64, hashlib, json, os, re, subprocess, unicodedata, urllib.request
 
+# Clave de ElevenLabs: variable de entorno ELEVENLABS_API_KEY (en la nube la inyecta el proxy)
+API_KEY = __import__("os").environ.get("ELEVENLABS_API_KEY", "proxy-injected")
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 G = json.load(open(os.path.join(ROOT, "guion.json"), encoding="utf-8"))
 CACHE = os.path.join(ROOT, ".hyperframes", "voz")
@@ -29,7 +32,7 @@ def tts(texto):
     if not os.path.exists(js):
         body = json.dumps({"text": texto, "model_id": MODEL, "voice_settings": AJUSTES}).encode()
         req = urllib.request.Request(f"https://api.elevenlabs.io/v1/text-to-speech/{G['voz']}/with-timestamps?output_format=mp3_44100_128",
-                                     data=body, headers={"Content-Type": "application/json", "xi-api-key": "proxy-injected"})
+                                     data=body, headers={"Content-Type": "application/json", "xi-api-key": API_KEY})
         with urllib.request.urlopen(req, timeout=180) as r:
             open(js, "wb").write(r.read())
     d = json.load(open(js))
@@ -79,7 +82,7 @@ def stt(path):
     """Transcripción con tiempos por palabra (ElevenLabs Scribe); se guarda para no volver a cobrar."""
     js = os.path.join(CACHE, "stt-" + hashlib.sha1(open(path, "rb").read()).hexdigest()[:12] + ".json")
     if not os.path.exists(js):
-        out = subprocess.check_output(["curl", "-s", "-H", "xi-api-key: proxy-injected", "-F", "model_id=scribe_v1", "-F", "language_code=spa",
+        out = subprocess.check_output(["curl", "-s", "-H", f"xi-api-key: {API_KEY}", "-F", "model_id=scribe_v1", "-F", "language_code=spa",
                                        "-F", "timestamps_granularity=word", "-F", f"file=@{path}", "https://api.elevenlabs.io/v1/speech-to-text"])
         open(js, "wb").write(out)
     return [w for w in json.load(open(js))["words"] if w["type"] == "word"]

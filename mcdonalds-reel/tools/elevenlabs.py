@@ -6,6 +6,9 @@ Genera assets/narracion.wav y assets/narracion.js (tiempos de cada frase para lo
 """
 import base64, json, os, subprocess, sys, urllib.request
 
+# Clave de ElevenLabs: variable de entorno ELEVENLABS_API_KEY (en la nube la inyecta el proxy)
+API_KEY = __import__("os").environ.get("ELEVENLABS_API_KEY", "proxy-injected")
+
 PROJ = sys.argv[1]
 VOICE = sys.argv[2] if len(sys.argv) > 2 else "nPczCjzI2devNBz1zQrb"  # Brian
 MODEL = "eleven_multilingual_v2"
@@ -82,7 +85,7 @@ def tts(text, speed, path):
     }).encode()
     req = urllib.request.Request(
         f"https://api.elevenlabs.io/v1/text-to-speech/{VOICE}/with-timestamps?output_format=mp3_44100_128",
-        data=body, headers={"Content-Type": "application/json", "xi-api-key": "proxy-injected"})
+        data=body, headers={"Content-Type": "application/json", "xi-api-key": API_KEY})
     with urllib.request.urlopen(req, timeout=180) as r:
         data = json.load(r)
     json.dump(data, open(path, "w"))

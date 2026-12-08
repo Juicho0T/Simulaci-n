@@ -9,6 +9,9 @@ Las frases ya generadas se guardan en .hyperframes/voces/ y no se vuelven a cobr
 """
 import array, hashlib, json, math, os, subprocess, urllib.request, wave
 
+# Clave de ElevenLabs: variable de entorno ELEVENLABS_API_KEY (en la nube la inyecta el proxy)
+API_KEY = __import__("os").environ.get("ELEVENLABS_API_KEY", "proxy-injected")
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 G = json.load(open(os.path.join(ROOT, "guion.json"), encoding="utf-8"))
 CACHE = os.path.join(ROOT, ".hyperframes", "voces")
@@ -24,7 +27,7 @@ def tts(texto, voz, ajustes):
     if not os.path.exists(mp3):
         body = json.dumps({"text": texto, "model_id": MODEL, "voice_settings": ajustes}).encode()
         req = urllib.request.Request(f"https://api.elevenlabs.io/v1/text-to-speech/{voz}?output_format=mp3_44100_128",
-                                     data=body, headers={"Content-Type": "application/json", "xi-api-key": "proxy-injected"})
+                                     data=body, headers={"Content-Type": "application/json", "xi-api-key": API_KEY})
         with urllib.request.urlopen(req, timeout=180) as r:
             open(mp3, "wb").write(r.read())
     wav = mp3.replace(".mp3", ".wav")
