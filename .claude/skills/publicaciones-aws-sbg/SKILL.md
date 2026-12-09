@@ -69,6 +69,7 @@ Todos importan `_comun.py`, que hace que las fuentes de `assets/fonts/` y los lo
   - `carrusel_slides.py` — slides independientes, estilo editorial con titulares Inter Display ("Explorando Skill Builder", 5 slides). Buena base para recaps cortos.
   - `carrusel_editorial.py` — editorial oscuro con titulares serif, fotos con pie "Fig. n", árbol de texto monoespaciado (taller "Claude Code en Amazon Bedrock", 5 slides).
   - `carrusel_panoramico.py` — collage continuo de 11 slides con cambio de paleta (morado → azul ACISTI) y haz de luz en la unión; incluye slide de patrocinadores con logos en tarjetas blancas (Hackathon 24H ITD 2026).
+  - `carrusel_linea_tiempo.py` — collage continuo de 7 slides con una línea del tiempo morada que recorre todo el carrusel: texto arriba de la línea, fotos abajo, un punto por evento y flecha final (despedida de semestre). Ideal para recaps de varios eventos.
   - `historias_patrocinadores.py` — una historia 9:16 por patrocinador ("Patrocinador *oficial*" + logo + agradecimiento) y una portada sin logos con el número total de aliados.
 
 Uso típico: `python .claude/skills/publicaciones-aws-sbg/plantillas/<script>.py <carpeta_fotos> salida`
