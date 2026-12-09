@@ -210,25 +210,25 @@ def main():
              "Desliza y recorre todo lo que construimos juntos  →")
     L.nodo(g(n, M), grande=False)
     L.foto("foto_02.jpg", g(n, M))
-    L.foto("5.webp", g(n, SW) - 293)                       # cruza 1|2
+    L.foto("foto_01.jpg", g(n, 787))                       # cruza 1|2
 
-    # 2 · Conferencia
+    # 2 · Skill Builder
     n = 2
     L.cabecera(n, "Evento 01")
-    L.titulo(n, "01 · CONFERENCIA", "Tu primera app", "web en la nube",
-             "Con Ramsés Mata, Developer Advocate en AWS: de EC2 y S3 a Lambda, DynamoDB y CloudFront.")
-    L.nodo(g(n, M + 20))
-    L.foto("7.webp", g(n, 323))
-    L.foto("8.webp", g(n, 683))                            # cruza 2|3
-
-    # 3 · Skill Builder
-    n = 3
-    L.cabecera(n, "Evento 02")
-    L.titulo(n, "02 · TALLER", "Explorando", "Skill Builder",
+    L.titulo(n, "01 · TALLER", "Explorando", "Skill Builder",
              "Charla sobre certificaciones de AWS, trivia por equipos y snacks hechos por el staff.")
     L.nodo(g(n, M + 20))
-    L.foto("foto_01.jpg", g(n, 230))
-    L.foto("foto_05.jpg", g(n, 865))                       # cruza 3|4
+    L.foto("foto_05.jpg", g(n, 336))
+    L.foto("5.webp", g(n, 708))                            # cruza 2|3
+
+    # 3 · Conferencia
+    n = 3
+    L.cabecera(n, "Evento 02")
+    L.titulo(n, "02 · CONFERENCIA", "Tu primera app", "web en la nube",
+             "Con Ramsés Mata, Developer Advocate en AWS: de EC2 y S3 a Lambda, DynamoDB y CloudFront.")
+    L.nodo(g(n, M + 20))
+    L.foto("7.webp", g(n, 257))
+    L.foto("8.webp", g(n, 629))                            # cruza 3|4
 
     # 4 · Claude Code
     n = 4
@@ -236,8 +236,8 @@ def main():
     L.titulo(n, "03 · TALLER", "Claude Code en", "Amazon Bedrock",
              "Programamos con IA desde la terminal: CLAUDE.md, skills, plugins y hasta un ajedrez 3D.")
     L.nodo(g(n, M + 20))
-    L.foto("16.webp", g(n, 150))
-    L.foto("19.webp", g(n, 767))
+    L.foto("16.webp", g(n, 170))
+    L.foto("19.webp", g(n, 797))
 
     # 5 · Hackathon
     n = 5
